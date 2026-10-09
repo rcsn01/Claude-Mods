@@ -1,0 +1,7 @@
+{
+  "name": "claude-mods",
+  "owner": { "name": "Ivan Yu" },
+  "plugins": [
+    { "name": "context-meter", "source": "./context-meter", "description": "Shows how much of the context window the session is using, in the prompt footer" }
+  ]
+}
