@@ -1,0 +1,6 @@
+{
+  "name": "profile-switch",
+  "version": "0.1.0",
+  "description": "/profile switches which Claude account the CLI signs in as, and shows each account's remaining usage",
+  "author": { "name": "Ivan Yu" }
+}

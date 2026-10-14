@@ -1,0 +1,16 @@
+{
+  "name": "cache-warmth",
+  "version": "0.1.0",
+  "description": "Counts down how long the prompt cache stays warm since the last model request, in the prompt footer",
+  "author": { "name": "Ivan Yu" },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "ttl": {
+      "type": "string",
+      "title": "Prompt cache TTL",
+      "description": "How long the API keeps the session's prompt cache after a request: 1h on most subscriptions, 5m on API keys or in usage overage.",
+      "default": "1h",
+      "options": ["1h", "5m"]
+    }
+  }
+}
