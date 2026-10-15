@@ -4,24 +4,24 @@ import type { On } from 'claude-code'
 
 import { prettyModel } from './register'
 
-const drawFooter = (on: On, drawn: (readonly string[])[]) =>
-  on('ui.render', { component: 'SessionMode' }, ($, e) => {
-    drawn.push(e.props.modes)
+// The engine's hint line; the mods' row follows it.
+const drawFooter = (on: On) =>
+  on('ui.render', { component: 'PromptHint' }, ($, e) => {
     const { Text } = $.ui.resolve(e)
 
-    return <Text>{e.props.modes.join(' & ')}</Text>
+    return <Text>{e.props.hint}</Text>
   })
 
-const footer = async ($: Engine, drawn: (readonly string[])[], surface: 'terminal' | 'desktop' = 'terminal') => {
-  const ui = await $.ui.mount({ plugin: 'model-effort', surface, component: 'SessionMode', props: { modes: [] } })
+const footer = async ($: Engine, surface: 'terminal' | 'desktop' = 'terminal') => {
+  const ui = await $.ui.mount({ plugin: 'model-effort', surface, component: 'PromptHint', props: { isDraft: false, isWorking: false, hint: 'focus' } })
+  const rows = (await ui.findAll({ type: 'Text' })).map(t => t.text)
   await ui.unmount()
 
-  return drawn.at(-1)
+  return rows
 }
 
 test('the request names the model and effort shown', async ($, on) => {
-  const drawn: (readonly string[])[] = []
-  drawFooter(on, drawn)
+  drawFooter(on)
   on('turn.step', async function* (_$, e) {
     return {
       turnId: e.turnId,
@@ -33,17 +33,17 @@ test('the request names the model and effort shown', async ($, on) => {
     }
   })
 
-  expect(await footer($, drawn)).toEqual([])
+  expect(await footer($)).toEqual(['focus'])
 
   for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1 })) {
     // drain
   }
-  expect(await footer($, drawn, 'desktop')).toEqual(['Opus 5.5 · high'])
+  expect(await footer($, 'desktop')).toEqual(['focus', 'Opus 5.5 · high'])
 
   for await (const _ of $.turn.step({ turnId: 't', index: 1, model: 'claude-haiku-5-5', effort: 'low', messageCount: 2, agentId: 'sub' })) {
     // drain
   }
-  expect(await footer($, drawn)).toEqual(['Opus 5.5 · high'])
+  expect(await footer($)).toEqual(['focus', 'Opus 5.5 · high'])
 })
 
 test('model ids read as names', () => {

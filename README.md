@@ -4,9 +4,9 @@ Personal Claude Code mods, published as a local plugin marketplace.
 
 | Mod | What it does |
 | --- | --- |
-| [context-meter](context-meter) | Context window usage (bar, %, tokens) in the prompt footer |
-| [cache-warmth](cache-warmth) | Time left before the prompt cache goes cold, in the prompt footer |
-| [model-effort](model-effort) | Current model and effort level, in the prompt footer |
+| [context-meter](context-meter) | Context window usage (bar, %, tokens) on the mods row under the prompt footer |
+| [cache-warmth](cache-warmth) | Time left before the prompt cache goes cold, on the mods row |
+| [model-effort](model-effort) | Current model and effort level, on the mods row |
 | [profile-switch](profile-switch) | `/profile` switches the signed-in Claude account and shows each account's remaining usage (company or personal) |
 
 ## Install

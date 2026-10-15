@@ -1,1 +1,1 @@
-{ "name": "context-meter", "version": "0.2.0", "description": "Shows how much of the context window the session is using, in the prompt footer", "types": "./types/index.d.ts" }
+{ "name": "context-meter", "version": "0.3.0", "description": "Shows how much of the context window the session is using, in the prompt footer", "types": "./types/index.d.ts" }
