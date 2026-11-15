@@ -6,6 +6,7 @@ Personal Claude Code mods, published as a local plugin marketplace.
 | --- | --- |
 | [context-meter](context-meter) | Context window usage (bar, %, tokens) on the mods row under the prompt footer |
 | [cache-warmth](cache-warmth) | Time left before the prompt cache goes cold, on the mods row |
+| [session-name](session-name) | Session name (from `/rename`, or the generated title), on the mods row left of the model |
 | [model-effort](model-effort) | Current model and effort level, on the mods row |
 | [profile-switch](profile-switch) | `/profile` switches the signed-in Claude account and shows each account's remaining usage (company or personal) |
 
@@ -15,6 +16,7 @@ Personal Claude Code mods, published as a local plugin marketplace.
 claude plugin marketplace add /Users/ivanyu/Projects/Claude-Mods
 claude plugin install context-meter@claude-mods --scope user
 claude plugin install cache-warmth@claude-mods --scope user
+claude plugin install session-name@claude-mods --scope user
 claude plugin install model-effort@claude-mods --scope user
 claude plugin install profile-switch@claude-mods --scope user
 ```
