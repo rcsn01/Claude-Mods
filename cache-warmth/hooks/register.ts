@@ -62,16 +62,16 @@ const TICK = 5000
 
 export const describe = (remainingMs: number) => {
   if (remainingMs <= 0) {
-    return 'cache cold'
+    return 'cold'
   }
 
   if (remainingMs < WARN_AT) {
     const seconds = Math.ceil(remainingMs / 1000)
 
-    return `cache ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left ⚠`
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} ⚠`
   }
 
-  return `cache ${Math.ceil(remainingMs / MINUTE)}m left`
+  return `${Math.ceil(remainingMs / MINUTE)}m`
 }
 
 const refresh = async ($: EngineInterface, ttlMs: number) => {

@@ -45,13 +45,13 @@ test('a request warms the cache and the countdown runs down to cold', async ($, 
   for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })) {
     // drain
   }
-  expect(await footer()).toEqual(['focus', 'cache 60m left'])
+  expect(await footer()).toEqual(['focus', '60m'])
 
   await clock.advance(57 * MINUTE)
-  expect(await footer()).toEqual(['focus', 'cache 3:00 left ⚠'])
+  expect(await footer()).toEqual(['focus', '3:00 ⚠'])
 
   await clock.advance(4 * MINUTE)
-  expect(await footer()).toEqual(['focus', 'cache cold'])
+  expect(await footer()).toEqual(['focus', 'cold'])
 })
 
 test('a subagent request leaves the main cache timer alone', async ($, on) => {
@@ -68,7 +68,7 @@ test('a subagent request leaves the main cache timer alone', async ($, on) => {
 })
 
 test('the countdown text', () => {
-  expect(describe(42 * MINUTE + 1)).toBe('cache 43m left')
-  expect(describe(4 * MINUTE + 5000)).toBe('cache 4:05 left ⚠')
-  expect(describe(0)).toBe('cache cold')
+  expect(describe(42 * MINUTE + 1)).toBe('43m')
+  expect(describe(4 * MINUTE + 5000)).toBe('4:05 ⚠')
+  expect(describe(0)).toBe('cold')
 })

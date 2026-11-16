@@ -15,6 +15,11 @@
       "description": "Counts down how long the prompt cache stays warm since the last model request, in the prompt footer"
     },
     {
+      "name": "git-branch",
+      "source": "./git-branch",
+      "description": "Shows the working directory's git branch in the prompt footer, left of the session name"
+    },
+    {
       "name": "session-name",
       "source": "./session-name",
       "description": "Shows the session's name in the prompt footer, left of the model and effort level"

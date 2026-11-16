@@ -31,11 +31,11 @@ test('it warns from 80%', () => {
 
 test('every mod joins its side of the one row under the footer', () => {
   const native: RenderElement = { type: 'engine', ref: 1 }
-  const drawn = onModsRow(onModsRow(onModsRow(native, 'Opus 5.5 · high', 'right', 1), 'cache 60m left', 'left', 2), '9%', 'left', 1)
+  const drawn = onModsRow(onModsRow(onModsRow(native, 'Opus 5.5 · high', 'right', 1), '60m', 'left', 2), '9%', 'left', 1)
   const text = (children: string[]) => children.map(t => ({ children: [{ children: [t] }] }))
 
   expect(drawn).toMatchObject({
-    children: [native, { children: [{ children: text(['9%', 'cache 60m left']) }, { children: text(['Opus 5.5 · high']) }] }],
+    children: [native, { children: [{ children: text(['9%', '60m']) }, { children: text(['Opus 5.5 · high']) }] }],
   })
   expect(onModsRow(native, null, 'left', 1)).toBe(native)
 })
