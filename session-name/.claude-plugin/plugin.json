@@ -1,7 +1,0 @@
-{
-  "name": "session-name",
-  "version": "0.1.0",
-  "description": "Shows the session's name in the prompt footer, left of the model and effort level",
-  "author": { "name": "Ivan Yu" },
-  "types": "./types/index.d.ts"
-}

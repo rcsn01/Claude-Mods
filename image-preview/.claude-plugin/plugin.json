@@ -1,0 +1,7 @@
+{
+  "name": "image-preview",
+  "version": "0.1.0",
+  "description": "Previews each image pasted into the prompt above the prompt box, so you can check it before sending",
+  "author": { "name": "Ivan Yu" },
+  "types": "./types/index.d.ts"
+}

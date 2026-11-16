@@ -20,11 +20,6 @@
       "description": "Shows the working directory's git branch in the prompt footer, left of the session name"
     },
     {
-      "name": "session-name",
-      "source": "./session-name",
-      "description": "Shows the session's name in the prompt footer, left of the model and effort level"
-    },
-    {
       "name": "model-effort",
       "source": "./model-effort",
       "description": "Shows the session's current model and effort level in the prompt footer"
@@ -33,6 +28,11 @@
       "name": "profile-switch",
       "source": "./profile-switch",
       "description": "/profile switches which Claude account the CLI signs in as, and shows each account's remaining usage"
+    },
+    {
+      "name": "image-preview",
+      "source": "./image-preview",
+      "description": "Previews each image pasted into the prompt above the prompt box, so you can check it before sending"
     }
   ]
 }
