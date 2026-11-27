@@ -6,7 +6,7 @@ Personal Claude Code mods, published as a local plugin marketplace.
 | --- | --- |
 | [context-meter](context-meter) | Context window usage (bar, %, tokens) on the mods row under the prompt footer |
 | [cache-warmth](cache-warmth) | Time left before the prompt cache goes cold, on the mods row |
-| [git-branch](git-branch) | The working directory's git branch, left of the session name on the mods row |
+| [git-branch](git-branch) | The working directory's git branch on the mods row, plus the worktree name when in a linked worktree |
 | [image-preview](image-preview) | A thumbnail of each image pasted into the prompt, above the prompt box, before you send it |
 | [model-effort](model-effort) | Current model and effort level, on the mods row |
 | [profile-switch](profile-switch) | `/profile` switches the signed-in Claude account and shows each account's remaining usage (company or personal) |

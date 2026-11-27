@@ -17,7 +17,7 @@
     {
       "name": "git-branch",
       "source": "./git-branch",
-      "description": "Shows the working directory's git branch in the prompt footer, left of the session name"
+      "description": "Shows the working directory's git branch, and its worktree when in a linked one, in the prompt footer"
     },
     {
       "name": "model-effort",

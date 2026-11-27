@@ -66,6 +66,20 @@ export const branchFrom = (exitCode: number, stdout: string) => {
   return exitCode === 0 && name !== '' ? clip(name) : null
 }
 
+// In a linked worktree the git dir differs from the shared one; the worktree is named by its folder.
+export const worktreeFrom = (exitCode: number, stdout: string) => {
+  const [top, gitDir, commonDir] = stdout.trim().split('\n')
+
+  if (exitCode !== 0 || !top || !gitDir || !commonDir || gitDir === commonDir) {
+    return null
+  }
+
+  return clip(top.split('/').filter(Boolean).pop() ?? '')
+}
+
+export const labelFrom = (branchName: string | null, worktree: string | null) =>
+  branchName === null ? null : worktree === null || worktree === '' ? `⎇ ${branchName}` : `⎇ ${branchName} · wt ${worktree}`
+
 const refresh = async ($: EngineInterface) => {
   let next: string | null = null
 
@@ -75,6 +89,10 @@ const refresh = async ($: EngineInterface) => {
     if (next === null) {
       const commit = await $.process.run(['git', 'rev-parse', '--short', 'HEAD'], { timeoutMs: 3000 })
       next = branchFrom(commit.exitCode, commit.stdout)
+    }
+    if (next !== null) {
+      const dirs = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'], { timeoutMs: 3000 })
+      next = labelFrom(next, worktreeFrom(dirs.exitCode, dirs.stdout))
     }
   } catch {
     // No git: show nothing.
@@ -89,8 +107,8 @@ export const register: Register = on => {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const value = await read($, branch)
 
-    // Place -1 on the right: just left of session-name's place 0.
-    return onModsRow(await next(e), value === null ? null : `⎇ ${value}`, 'right', -1)
+    // Place -1 on the right, so it keeps its spot left of any place-0 item.
+    return onModsRow(await next(e), value, 'right', -1)
   })
 
   // A checkout can happen anywhere, in this session or outside it, so poll as well.

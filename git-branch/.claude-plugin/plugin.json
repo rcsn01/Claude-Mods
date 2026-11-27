@@ -1,7 +1,7 @@
 {
   "name": "git-branch",
-  "version": "0.1.0",
-  "description": "Shows the working directory's git branch in the prompt footer, left of the session name",
+  "version": "0.2.0",
+  "description": "Shows the working directory's git branch, and its worktree when in a linked one, in the prompt footer, left of the session name",
   "author": { "name": "Ivan Yu" },
   "types": "./types/index.d.ts"
 }
