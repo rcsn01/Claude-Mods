@@ -5,6 +5,11 @@
   },
   "plugins": [
     {
+      "name": "request-log",
+      "source": "./request-log",
+      "description": "/requests opens a live browser dashboard of every model request: tokens, cache hits, transcript sent, tools offered and the response"
+    },
+    {
       "name": "context-meter",
       "source": "./context-meter",
       "description": "Shows how much of the context window the session is using, in the prompt footer"
