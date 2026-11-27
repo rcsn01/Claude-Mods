@@ -10,6 +10,7 @@ Personal Claude Code mods, published as a local plugin marketplace.
 | [image-preview](image-preview) | A thumbnail of each image pasted into the prompt, above the prompt box, before you send it |
 | [model-effort](model-effort) | Current model and effort level, on the mods row |
 | [profile-switch](profile-switch) | `/profile` switches the signed-in Claude account and shows each account's remaining usage (company or personal) |
+| [request-log](request-log) | `/requests` opens a live browser dashboard of every model request: tokens, cache hits, the transcript sent, tools offered and the response. Writes plain-text transcripts to `~/.claude/request-log/` |
 
 ## Install
 
@@ -20,6 +21,7 @@ claude plugin install cache-warmth@claude-mods --scope user
 claude plugin install session-name@claude-mods --scope user
 claude plugin install model-effort@claude-mods --scope user
 claude plugin install profile-switch@claude-mods --scope user
+claude plugin install request-log@claude-mods --scope user
 ```
 
 Edits to a mod's folder take effect after `/reload-plugins` in a running session.

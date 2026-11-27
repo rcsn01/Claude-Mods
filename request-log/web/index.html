@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request Log</title>
+<style>
+:root {
+  --bg: #f7f7f5; --surface: #ffffff; --border: #e3e2de; --text: #1f1e1c; --muted: #6b6a66;
+  --accent: #c96442; --good: #2f7d4f; --warn: #a86b00; --bad: #b3261e; --hover: #f1f0ec;
+  --sel: #f6e7df; --code: #f3f2ee; --user: #3b6ea8; --asst: #c96442;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1918; --surface: #242321; --border: #383633; --text: #ecebe7; --muted: #9b9994;
+    --accent: #e08a68; --good: #5fbf85; --warn: #e0a83a; --bad: #f2786d; --hover: #2c2b28;
+    --sel: #3a2d27; --code: #1e1d1b; --user: #7fa8dc; --asst: #e08a68;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1918; --surface: #242321; --border: #383633; --text: #ecebe7; --muted: #9b9994;
+  --accent: #e08a68; --good: #5fbf85; --warn: #e0a83a; --bad: #f2786d; --hover: #2c2b28;
+  --sel: #3a2d27; --code: #1e1d1b; --user: #7fa8dc; --asst: #e08a68;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+h1 { font-size: 16px; margin: 0; }
+.status { color: var(--muted); font-size: 12px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; vertical-align: middle; }
+.dot.stale { background: var(--warn); }
+.tiles { display: flex; gap: 18px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.tile .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.tile .value { font-size: 16px; font-weight: 600; }
+.split { flex: 1; display: grid; grid-template-columns: minmax(380px, 44%) 1fr; min-height: 0; }
+.left { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.controls { display: flex; gap: 12px; align-items: center; padding: 8px 12px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.controls select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
+.list { overflow: auto; flex: 1; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+th, td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
+th { position: sticky; top: 0; background: var(--bg); color: var(--muted); font-weight: 500; font-size: 11px; z-index: 1; }
+th.l, td.l { text-align: left; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--hover); }
+tbody tr.selected { background: var(--sel); }
+tbody tr.sub td { color: var(--muted); }
+tbody tr.err td { color: var(--bad); }
+tbody tr.fresh { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+.hit-hi { color: var(--good); } .hit-mid { color: var(--warn); } .hit-lo { color: var(--bad); }
+.empty { padding: 28px; text-align: center; color: var(--muted); }
+.right { overflow: auto; padding: 16px 20px 40px; min-width: 0; }
+.right h2 { font-size: 15px; margin: 0 0 4px; }
+.meta { color: var(--muted); font-size: 12px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.kv div { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.kv .k { color: var(--muted); font-size: 11px; } .kv .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.section { margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.msg { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); margin-bottom: 10px; overflow: hidden; }
+.msg > .role { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 5px 10px; border-bottom: 1px solid var(--border); }
+.msg.user > .role { color: var(--user); } .msg.assistant > .role { color: var(--asst); }
+.block { padding: 8px 10px; border-top: 1px dashed var(--border); }
+.block:first-of-type { border-top: 0; }
+.btype { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.btype b { color: var(--text); font-weight: 600; }
+.btype .errtag { color: var(--bad); font-weight: 600; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--code); border-radius: 6px; padding: 8px; max-height: 420px; overflow: auto; }
+pre.prose { font-family: inherit; font-size: 13px; background: transparent; padding: 0; max-height: none; }
+details > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.note { color: var(--muted); font-size: 12px; font-style: italic; margin: 6px 0; }
+.placeholder { color: var(--muted); padding: 40px 0; text-align: center; }
+.controls-inline { display: flex; gap: 8px; margin-bottom: 10px; position: sticky; top: -16px; padding: 6px 0; background: var(--bg); z-index: 1; }
+.jump { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.jump:hover { background: var(--hover); }
+.msg.old { opacity: .72; }
+details.part { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); margin-bottom: 8px; }
+details.part > summary { padding: 8px 10px; color: var(--text); font-weight: 600; font-size: 13px; }
+details.part .psize { color: var(--muted); font-weight: 400; }
+details.part .pbody { border-top: 1px solid var(--border); }
+.newmark { margin: 16px 0 10px; padding: 4px 10px; border-left: 3px solid var(--accent); color: var(--accent);
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; scroll-margin-top: 40px; }
+@media (max-width: 860px) {
+  .app { height: auto; }
+  .split { grid-template-columns: 1fr; }
+  .left { border-right: 0; border-bottom: 1px solid var(--border); max-height: 50vh; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Claude requests</h1>
+      <div class="status"><span id="dot" class="dot"></span><span id="status">waiting for data…</span></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="label">Requests</div><div class="value" id="t-count">0</div></div>
+      <div class="tile"><div class="label">Input</div><div class="value" id="t-in">0</div></div>
+      <div class="tile"><div class="label">Cache read</div><div class="value" id="t-cr">0</div></div>
+      <div class="tile"><div class="label">Cache write</div><div class="value" id="t-cw">0</div></div>
+      <div class="tile"><div class="label">Output</div><div class="value" id="t-out">0</div></div>
+      <div class="tile"><div class="label">Hit rate</div><div class="value" id="t-hit">–</div></div>
+      <div class="tile"><div class="label">Cost</div><div class="value" id="t-cost">–</div></div>
+    </div>
+  </header>
+
+  <div class="split">
+    <section class="left">
+      <div class="controls">
+        <label>Show <select id="filter"><option value="all">all</option><option value="main">main thread</option><option value="sub">subagents</option></select></label>
+        <label><input type="checkbox" id="follow" checked> follow latest</label>
+        <span id="shown"></span>
+      </div>
+      <div class="list">
+        <table>
+          <thead><tr>
+            <th class="l">#</th><th class="l">Time</th><th class="l">Who</th><th class="l">Model</th>
+            <th>In</th><th>C.read</th><th>C.write</th><th>Out</th><th>Hit</th><th>Secs</th><th class="l">Stop</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty">No requests yet. Send a prompt in Claude Code.</div>
+      </div>
+    </section>
+
+    <section class="right" id="detail">
+      <div class="placeholder">Select a request to see what it sent and what came back.</div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var fmt = new Intl.NumberFormat();
+  var seen = {}, lastStamp = 0, data = null, selected = null, details = {};
+  var filter = document.getElementById('filter');
+  var follow = document.getElementById('follow');
+  try { filter.value = localStorage.getItem('rl-filter') || 'all'; } catch (e) {}
+  filter.addEventListener('change', function () { try { localStorage.setItem('rl-filter', filter.value); } catch (e) {} render(); });
+  follow.addEventListener('change', function () { if (follow.checked) render(); });
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function hit(r) { var all = r.input + r.cacheRead + r.cacheWrite; return all ? r.cacheRead / all : 0; }
+  function hitClass(h) { return h >= 0.8 ? 'hit-hi' : h >= 0.4 ? 'hit-mid' : 'hit-lo'; }
+  function short(m) { return String(m).replace(/^claude-/, '').replace(/-\d{8}$/, ''); }
+  function time(ms) { return new Date(ms).toLocaleTimeString(); }
+  function visible() {
+    var f = filter.value;
+    return (data ? data.requests : []).filter(function (r) {
+      return f === 'all' || (f === 'main' ? r.agent === 'main' : r.agent !== 'main');
+    });
+  }
+
+  function render() {
+    if (!data) return;
+    var rows = data.requests || [];
+    var t = rows.reduce(function (a, r) {
+      a.input += r.input; a.output += r.output; a.cacheRead += r.cacheRead; a.cacheWrite += r.cacheWrite; return a;
+    }, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    $('t-count').textContent = fmt.format(rows.length);
+    $('t-in').textContent = fmt.format(t.input);
+    $('t-cr').textContent = fmt.format(t.cacheRead);
+    $('t-cw').textContent = fmt.format(t.cacheWrite);
+    $('t-out').textContent = fmt.format(t.output);
+    var h = hit(t);
+    $('t-hit').textContent = rows.length ? Math.round(h * 100) + '%' : '–';
+    $('t-hit').className = 'value ' + (rows.length ? hitClass(h) : '');
+    $('t-cost').textContent = typeof data.costUsd === 'number' ? '$' + data.costUsd.toFixed(4) : '–';
+
+    var shown = visible().slice().reverse();
+    if (follow.checked && shown.length) selectSeq(shown[0].seq, true);
+    $('shown').textContent = shown.length + ' shown';
+    $('empty').style.display = shown.length ? 'none' : 'block';
+
+    var frag = document.createDocumentFragment();
+    shown.forEach(function (r) {
+      var tr = el('tr', (r.agent !== 'main' ? 'sub' : '') + (r.stop === 'error' ? ' err' : '') + (r.seq === selected ? ' selected' : ''));
+      if (!seen[r.id]) { if (lastStamp) tr.className += ' fresh'; seen[r.id] = 1; }
+      var hr = hit(r);
+      [[r.seq, 'l'], [time(r.at), 'l'], [r.agent === 'main' ? 'main' : 'sub', 'l'], [short(r.model), 'l'],
+       [fmt.format(r.input)], [fmt.format(r.cacheRead)], [fmt.format(r.cacheWrite)], [fmt.format(r.output)],
+       [Math.round(hr * 100) + '%', hitClass(hr)], [(r.ms / 1000).toFixed(1)], [r.stop, 'l']
+      ].forEach(function (c) { tr.appendChild(el('td', c[1] || '', c[0])); });
+      tr.addEventListener('click', function () { follow.checked = false; selectSeq(r.seq, false); render(); });
+      frag.appendChild(tr);
+    });
+    $('rows').replaceChildren(frag);
+  }
+
+  function selectSeq(seq, quiet) {
+    if (seq === selected && details[seq]) return;
+    selected = seq;
+    if (details[seq]) { showDetail(details[seq]); return; }
+    if (!quiet) $('detail').replaceChildren(el('div', 'placeholder', 'Loading request #' + seq + '…'));
+    var s = document.createElement('script');
+    s.src = 'req/' + seq + '.js?t=' + Date.now();
+    s.onload = function () { s.remove(); };
+    s.onerror = function () {
+      s.remove();
+      if (selected === seq) $('detail').replaceChildren(el('div', 'placeholder', 'No content was recorded for request #' + seq + ' (it was made before this view existed).'));
+    };
+    document.head.appendChild(s);
+  }
+
+  window.__requestDetail = function (d) {
+    details[d.seq] = d;
+    if (d.seq === selected) showDetail(d);
+  };
+
+  function blockNode(b) {
+    var wrap = el('div', 'block');
+    var head = el('div', 'btype');
+    head.appendChild(el('span', '', b.type.replace(/_/g, ' ')));
+    if (b.name) { head.appendChild(document.createTextNode(' · ')); head.appendChild(el('b', '', b.name)); }
+    if (b.isError) { head.appendChild(document.createTextNode(' · ')); head.appendChild(el('span', 'errtag', 'error')); }
+    wrap.appendChild(head);
+    var body = el('pre', b.type === 'text' ? 'prose' : '', b.text || '');
+    if (b.type === 'thinking') {
+      var det = el('details'); det.appendChild(el('summary', '', 'show thinking')); det.appendChild(body); wrap.appendChild(det);
+    } else wrap.appendChild(body);
+    return wrap;
+  }
+
+  function msgNode(role, blocks) {
+    var m = el('div', 'msg ' + role);
+    m.appendChild(el('div', 'role', role));
+    if (!blocks.length) m.appendChild(el('div', 'block note', '(empty)'));
+    blocks.forEach(function (b) { m.appendChild(blockNode(b)); });
+    return m;
+  }
+
+  function showDetail(d) {
+    var root = $('detail');
+    var f = document.createDocumentFragment();
+    f.appendChild(el('h2', '', 'Request #' + d.seq + ' · ' + short(d.model)));
+    f.appendChild(el('div', 'meta', time(d.at) + ' · ' + (d.agent === 'main' ? 'main thread' : 'subagent ' + d.agent) +
+      ' · turn ' + String(d.turnId).slice(0, 8) + ' step ' + d.step + (d.effort != null ? ' · effort ' + d.effort : '')));
+
+    var kv = el('div', 'kv');
+    [['Messages sent', fmt.format(d.sent && d.sent.total ? d.sent.total : d.messageCount)], ['Input', fmt.format(d.input)], ['Cache read', fmt.format(d.cacheRead)],
+     ['Cache write', fmt.format(d.cacheWrite)], ['Output', fmt.format(d.output)], ['Hit', Math.round(hit(d) * 100) + '%'],
+     ['Seconds', (d.ms / 1000).toFixed(1)], ['Stop', d.stop]].forEach(function (p) {
+      var c = el('div'); c.appendChild(el('div', 'k', p[0])); c.appendChild(el('div', 'v', p[1])); kv.appendChild(c);
+    });
+    f.appendChild(kv);
+
+    var p = d.parts || {};
+    f.appendChild(el('div', 'section', 'Request setup'));
+    if (!p.system && !p.context && !p.tools) f.appendChild(el('div', 'note', 'No system prompt, context or tools were captured for this request (made before capture was added, or before the engine composed them after a reload).'));
+    else if (!p.system || !p.context) f.appendChild(el('div', 'note', 'System prompt and context blocks are withheld from mods by your organization\'s security policy (cc-plugin-sec-default).'));
+    [['system', 'System prompt'], ['context', 'Context blocks (first user message)'], ['tools', 'Tools offered' + (p.toolCount ? ' (' + p.toolCount + ')' : '')]].forEach(function (k) {
+      if (!p[k[0]]) return;
+      var det = el('details', 'part');
+      var sum = el('summary', '', k[1]);
+      var size = el('span', 'psize', '');
+      sum.appendChild(size);
+      det.appendChild(sum);
+      var body = el('div', 'pbody');
+      det.appendChild(body);
+      f.appendChild(det);
+      loadPart(p[k[0]], function (data) {
+        size.textContent = ' · ' + summarize(k[0], data);
+        var fill = function () { if (det.open && !body.childNodes.length) body.appendChild(renderPart(k[0], data)); };
+        det.addEventListener('toggle', fill);
+        fill();
+      });
+    });
+
+    var sent = d.sent || { total: 0, before: 0 };
+    var head = el('div', 'section', 'Transcript sent — ' + fmt.format(sent.total || d.messageCount) + ' messages');
+    f.appendChild(head);
+    var jump = el('div', 'controls-inline');
+    var toNew = el('button', 'jump', 'Jump to new in this request ↓');
+    var toResp = el('button', 'jump', 'Jump to response ↓');
+    jump.appendChild(toNew); jump.appendChild(toResp);
+    f.appendChild(jump);
+    if (sent.note) f.appendChild(el('div', 'note', sent.note));
+    var area = el('div'); area.id = 'conv-area';
+    area.appendChild(el('div', 'note', sent.conv ? 'Loading transcript…' : 'No transcript was recorded for this request.'));
+    f.appendChild(area);
+
+    var respHead = el('div', 'section', 'Response');
+    f.appendChild(respHead);
+    var r = d.response;
+    if (!r) f.appendChild(el('div', 'note', 'No response arrived (the request failed or was interrupted).'));
+    else {
+      var blocks = [];
+      if (r.answer) blocks.push({ type: 'text', text: r.answer });
+      (r.toolUses || []).forEach(function (t) { blocks.push({ type: 'tool_use', name: t.name, text: t.input }); });
+      (r.serverToolUses || []).forEach(function (t) { blocks.push({ type: 'server_tool_use', name: t.name, text: '' }); });
+      f.appendChild(msgNode('assistant', blocks));
+    }
+    f.appendChild(el('div', 'note', 'Captured as the engine assembles the request (system prompt, context, tool descriptions, messages); tool input schemas and per-send reminders are not exposed to mods.'));
+    root.replaceChildren(f);
+    toResp.addEventListener('click', function () { respHead.scrollIntoView({ block: 'start' }); });
+    toNew.addEventListener('click', function () { var m = $('new-mark'); if (m) m.scrollIntoView({ block: 'start' }); });
+
+    if (sent.conv) {
+      if (convs[sent.conv]) fillConversation(d);
+      var s = document.createElement('script');
+      s.src = 'conv/' + sent.conv + '.js?t=' + Date.now();
+      s.onload = function () { s.remove(); if (selected === d.seq) fillConversation(d); };
+      s.onerror = function () {
+        s.remove();
+        if (selected === d.seq && !convs[sent.conv]) $('conv-area').replaceChildren(el('div', 'note', 'The transcript file could not be loaded.'));
+      };
+      document.head.appendChild(s);
+    }
+  }
+
+  var parts = {}, waiting = {};
+  window.__part = function (meta, data) {
+    parts[meta.id] = data;
+    (waiting[meta.id] || []).forEach(function (cb) { cb(data); });
+    delete waiting[meta.id];
+  };
+  function loadPart(id, cb) {
+    if (parts[id]) { cb(parts[id]); return; }
+    if (waiting[id]) { waiting[id].push(cb); return; }
+    waiting[id] = [cb];
+    var s = document.createElement('script');
+    s.src = 'parts/' + id + '.js';
+    s.onload = s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+  }
+  function chars(n) { return n >= 1000 ? (n / 1000).toFixed(1) + 'k chars' : n + ' chars'; }
+  function summarize(kind, data) {
+    if (kind === 'system') return data.sections.length + ' sections, ' + chars(data.sections.reduce(function (a, s) { return a + s.text.length; }, 0));
+    if (kind === 'context') return data.length + ' blocks, ' + chars(data.reduce(function (a, b) { return a + b.text.length; }, 0));
+    if (kind === 'tools') {
+      var def = data.filter(function (t) { return t.deferred; }).length;
+      return data.length + ' tools' + (def ? ' (' + def + ' deferred)' : '') + ', ' + chars(data.reduce(function (a, t) { return a + t.description.length; }, 0));
+    }
+    return '';
+  }
+  function renderPart(kind, data) {
+    var f = document.createDocumentFragment();
+    if (kind === 'system') {
+      f.appendChild(el('div', 'note', 'Model ' + data.model + '. Sections in order; "shared" sit before the cache boundary, "session" after.'));
+      data.sections.forEach(function (s) {
+        f.appendChild(blockNode({ type: s.scope + ' section', name: s.id, text: s.text }));
+      });
+    } else if (kind === 'context') {
+      data.forEach(function (b) { f.appendChild(blockNode({ type: 'context', name: b.name, text: b.text })); });
+    } else if (kind === 'tools') {
+      data.forEach(function (t) {
+        var n = blockNode({ type: t.deferred ? 'deferred tool (schema loads via ToolSearch)' : 'tool', name: t.name, text: t.description });
+        n.querySelector('.btype').appendChild(el('span', '', ' · ' + t.provider));
+        f.appendChild(n);
+      });
+    }
+    return f;
+  }
+
+  var convs = {};
+  window.__conversation = function (c) { convs[c.conv] = c.messages; };
+
+  function fillConversation(d) {
+    var area = $('conv-area');
+    var all = convs[d.sent.conv];
+    if (!area || !all) return;
+    var msgs = all.slice(0, d.sent.total);
+    var f = document.createDocumentFragment();
+    if (all.length < d.sent.total) f.appendChild(el('div', 'note', 'Only ' + all.length + ' of the ' + d.sent.total + ' messages are still on record.'));
+    msgs.forEach(function (m, i) {
+      if (i === d.sent.before) {
+        var mark = el('div', 'newmark', 'New in this request (' + (msgs.length - d.sent.before) + ' messages)');
+        mark.id = 'new-mark';
+        f.appendChild(mark);
+      }
+      var node = msgNode(m.role, m.blocks);
+      if (i < d.sent.before) node.className += ' old';
+      f.appendChild(node);
+    });
+    var shouldJump = !area.dataset.filled;
+    area.replaceChildren(f);
+    area.dataset.filled = '1';
+    var mark = $('new-mark');
+    if (shouldJump && mark) mark.scrollIntoView({ block: 'start' });
+  }
+
+  // file:// pages cannot fetch(), but they can load a sibling script: re-load data.js every second.
+  window.__requestLog = function (d) {
+    var stamp = d.updatedAt || 0;
+    if (stamp !== lastStamp) { data = d; render(); }
+    lastStamp = stamp || 1;
+  };
+  function poll() {
+    var s = document.createElement('script');
+    s.src = 'data.js?t=' + Date.now();
+    s.onload = s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+    var age = data ? (Date.now() - data.updatedAt) / 1000 : null;
+    $('status').textContent = data
+      ? 'live · session ' + String(data.sessionId).slice(0, 8) + ' · updated ' + (age < 2 ? 'just now' : Math.round(age) + 's ago')
+      : 'waiting for data…';
+    $('dot').className = 'dot' + (data && age < 600 ? '' : ' stale');
+  }
+  poll();
+  setInterval(poll, 1000);
+})();
+</script>
+</body>
+</html>
