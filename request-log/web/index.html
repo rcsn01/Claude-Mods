@@ -62,8 +62,17 @@ tbody tr.fresh { animation: flash 1.2s ease-out; }
 .kv .k { color: var(--muted); font-size: 11px; } .kv .v { font-weight: 600; font-variant-numeric: tabular-nums; }
 .section { margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .msg { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); margin-bottom: 10px; overflow: hidden; }
-.msg > .role { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 5px 10px; border-bottom: 1px solid var(--border); }
-.msg.user > .role { color: var(--user); } .msg.assistant > .role { color: var(--asst); }
+.msg { margin-bottom: 6px; }
+.msg > summary.role { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; padding: 5px 10px; list-style: none; }
+.msg > summary.role::-webkit-details-marker { display: none; }
+.msg > summary.role::before { content: '▸'; color: var(--muted); font-size: 10px; }
+.msg[open] > summary.role::before { content: '▾'; }
+.msg[open] > summary.role { border-bottom: 1px solid var(--border); }
+.msg .rname { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+.msg.user .rname { color: var(--user); } .msg.assistant .rname { color: var(--asst); }
+.msg .mpreview { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.msg[open] .mpreview { visibility: hidden; }
+.chip.mini { font-size: 9.5px; padding: 0 5px; flex: none; }
 .block { padding: 8px 10px; border-top: 1px dashed var(--border); }
 .block:first-of-type { border-top: 0; }
 .btype { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
@@ -72,6 +81,21 @@ tbody tr.fresh { animation: flash 1.2s ease-out; }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   background: var(--code); border-radius: 6px; padding: 8px; max-height: 420px; overflow: auto; }
 pre.prose { font-family: inherit; font-size: 13px; background: transparent; padding: 0; max-height: none; }
+.tagged { display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chips-label { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.chip { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; white-space: nowrap; }
+.c-nudge { color: var(--warn); } .c-user { color: var(--user); } .c-bg { color: var(--asst); }
+.c-file { color: var(--good); } .c-env { color: var(--muted); } .c-tools { color: var(--accent); }
+.c-cmd { color: var(--user); } .c-other { color: var(--muted); }
+pre.own { border-left: 3px solid var(--user); padding-left: 8px; }
+details.reminder { border: 1px solid var(--border); border-left: 3px solid currentColor; border-radius: 6px; background: var(--bg); }
+details.reminder > summary { cursor: pointer; padding: 4px 8px; display: flex; gap: 8px; align-items: center; min-width: 0; list-style: none; }
+details.reminder > summary::-webkit-details-marker { display: none; }
+details.reminder > summary::before { content: '▸'; color: var(--muted); font-size: 10px; }
+details.reminder[open] > summary::before { content: '▾'; }
+details.reminder .preview { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+details.reminder > pre { margin: 0 8px 8px; color: var(--text); }
 details > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .note { color: var(--muted); font-size: 12px; font-style: italic; margin: 6px 0; }
 .placeholder { color: var(--muted); padding: 40px 0; text-align: center; }
@@ -221,6 +245,10 @@ details.part .pbody { border-top: 1px solid var(--border); }
     if (b.name) { head.appendChild(document.createTextNode(' · ')); head.appendChild(el('b', '', b.name)); }
     if (b.isError) { head.appendChild(document.createTextNode(' · ')); head.appendChild(el('span', 'errtag', 'error')); }
     wrap.appendChild(head);
+    if ((b.type === 'text' || b.type === 'tool_result') && TAGGED.test(b.text || '')) {
+      wrap.appendChild(taggedText(b.text, b.type === 'text'));
+      return wrap;
+    }
     var body = el('pre', b.type === 'text' ? 'prose' : '', b.text || '');
     if (b.type === 'thinking') {
       var det = el('details'); det.appendChild(el('summary', '', 'show thinking')); det.appendChild(body); wrap.appendChild(det);
@@ -228,11 +256,114 @@ details.part .pbody { border-top: 1px solid var(--border); }
     return wrap;
   }
 
-  function msgNode(role, blocks) {
-    var m = el('div', 'msg ' + role);
-    m.appendChild(el('div', 'role', role));
-    if (!blocks.length) m.appendChild(el('div', 'block note', '(empty)'));
-    blocks.forEach(function (b) { m.appendChild(blockNode(b)); });
+  // ---- system reminders and other harness markup inside a message ----
+  // Claude Code wraps what it adds to a turn in tags. Each one becomes its own
+  // labelled, collapsed card; the person's own text stays as prose.
+  var TAG_NAMES = 'system-reminder|task-notification|local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args|user-prompt-submit-hook';
+  var TAGGED = new RegExp('<(' + TAG_NAMES + ')>');
+  var CATEGORIES = [
+    ['Task nudge', 'c-nudge', /task tools haven't been used/i],
+    ['Status nudge', 'c-nudge', /hasn't heard from you/i],
+    ['Mid-turn message', 'c-user', /sent a new message while you were working/i],
+    ['Background task', 'c-bg', /SYSTEM NOTIFICATION|<task-notification>|background (task|command)/i],
+    ['File changed', 'c-file', /changed on disk|was modified|modified by the user or by a linter/i],
+    ['Environment', 'c-env', /^#?\s*Environment( update)?\b|You are powered by the model|Today's date is|Primary working directory/i],
+    ['Workspace context', 'c-env', /As you answer the user's questions|# claudeMd|# gitStatus|# currentDate|# userEmail/i],
+    ['MCP instructions', 'c-tools', /MCP Server Instructions/i],
+    ['Tools & skills', 'c-tools', /deferred tools|tools (just )?became available|skills are available|Available agent types|<functions>/i],
+    ['Attribution', 'c-env', /Attribution for git/i],
+    ['Hook output', 'c-bg', /\bhook\b/i],
+    ['Mode', 'c-env', /\b(auto|plan) mode\b/i],
+  ];
+  function categorize(tag, text) {
+    if (/^(command-|local-command-)/.test(tag)) return ['Slash command', 'c-cmd'];
+    if (tag === 'task-notification') return ['Background task', 'c-bg'];
+    if (tag === 'user-prompt-submit-hook') return ['Hook output', 'c-bg'];
+    for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i][2].test(text)) return [CATEGORIES[i][0], CATEGORIES[i][1]];
+    return ['Other reminder', 'c-other'];
+  }
+  function segments(text) {
+    var re = new RegExp('<(' + TAG_NAMES + ')>([\\s\\S]*?)</\\1>', 'g'), out = [], last = 0, m;
+    while ((m = re.exec(text))) {
+      var gap = text.slice(last, m.index);
+      var prev = out[out.length - 1];
+      var cat = categorize(m[1], m[2]);
+      // a slash command's name, args and output arrive as neighbouring tags: one card
+      if (cat[0] === 'Slash command' && prev && prev.cat && prev.cat[0] === 'Slash command' && gap.trim() === '') {
+        prev.body += '\n' + m[1] + ': ' + m[2].trim();
+      } else {
+        if (gap) out.push({ text: gap });
+        out.push({ tag: m[1], cat: cat, body: cat[0] === 'Slash command' ? m[1] + ': ' + m[2].trim() : m[2].trim() });
+      }
+      last = re.lastIndex;
+    }
+    if (last < text.length) out.push({ text: text.slice(last) });
+    return out;
+  }
+  function taggedText(text, isProse) {
+    var box = el('div', 'tagged');
+    var segs = segments(text);
+    var counts = {}, order = [];
+    segs.forEach(function (s) { if (s.cat) { if (!counts[s.cat[0]]) { counts[s.cat[0]] = 0; order.push(s.cat); } counts[s.cat[0]]++; } });
+    var chips = el('div', 'chips');
+    chips.appendChild(el('span', 'chips-label', 'Added by Claude Code:'));
+    order.forEach(function (c) { chips.appendChild(el('span', 'chip ' + c[1], c[0] + (counts[c[0]] > 1 ? ' ×' + counts[c[0]] : ''))); });
+    box.appendChild(chips);
+    segs.forEach(function (s) {
+      if (!s.cat) {
+        if (s.text.trim()) box.appendChild(el('pre', isProse ? 'prose own' : 'own', s.text.trim()));
+        return;
+      }
+      var d = el('details', 'reminder ' + s.cat[1]);
+      var sum = el('summary');
+      sum.appendChild(el('span', 'chip ' + s.cat[1], s.cat[0]));
+      sum.appendChild(el('span', 'preview', s.body.replace(/\s+/g, ' ').slice(0, 110)));
+      d.appendChild(sum);
+      d.appendChild(el('pre', '', s.body));
+      box.appendChild(d);
+    });
+    return box;
+  }
+
+  // One line per message: role, a preview of what it holds and the kinds of
+  // reminder in it. The blocks are built when it is first opened.
+  function stripTags(text) {
+    return (text || '').replace(new RegExp('<(' + TAG_NAMES + ')>[\\s\\S]*?</\\1>', 'g'), ' ').replace(/\s+/g, ' ').trim();
+  }
+  function preview(blocks) {
+    var bits = [];
+    blocks.forEach(function (b) {
+      if (b.type === 'text') { var t = stripTags(b.text); if (t) bits.push(t); }
+      else if (b.type === 'tool_use' || b.type === 'server_tool_use') bits.push('→ ' + (b.name || 'tool'));
+      else if (b.type === 'tool_result') bits.push((b.isError ? '✗ ' : '← ') + 'result' + (stripTags(b.text) ? ': ' + stripTags(b.text) : ''));
+      else if (b.type === 'thinking') bits.push('thinking');
+      else bits.push(b.type);
+    });
+    return bits.join(' · ').slice(0, 160) || (blocks.length ? '' : '(empty)');
+  }
+  function msgNode(role, blocks, open) {
+    var m = el('details', 'msg ' + role);
+    var sum = el('summary', 'role');
+    sum.appendChild(el('span', 'rname', role));
+    sum.appendChild(el('span', 'mpreview', preview(blocks)));
+    var kinds = {};
+    blocks.forEach(function (b) {
+      if ((b.type === 'text' || b.type === 'tool_result') && TAGGED.test(b.text || '')) {
+        segments(b.text).forEach(function (s) { if (s.cat) kinds[s.cat[0]] = s.cat[1]; });
+      }
+    });
+    var names = Object.keys(kinds);
+    names.slice(0, 3).forEach(function (k) { sum.appendChild(el('span', 'chip mini ' + kinds[k], k)); });
+    if (names.length > 3) sum.appendChild(el('span', 'chip mini c-other', '+' + (names.length - 3)));
+    m.appendChild(sum);
+    var fill = function () {
+      if (!m.open || m.dataset.filled) return;
+      m.dataset.filled = '1';
+      if (!blocks.length) m.appendChild(el('div', 'block note', '(empty)'));
+      blocks.forEach(function (b) { m.appendChild(blockNode(b)); });
+    };
+    m.addEventListener('toggle', fill);
+    if (open) { m.open = true; fill(); }
     return m;
   }
 
@@ -253,8 +384,19 @@ details.part .pbody { border-top: 1px solid var(--border); }
 
     var p = d.parts || {};
     f.appendChild(el('div', 'section', 'Request setup'));
-    if (!p.system && !p.context && !p.tools) f.appendChild(el('div', 'note', 'No system prompt, context or tools were captured for this request (made before capture was added, or before the engine composed them after a reload).'));
-    else if (!p.system || !p.context) f.appendChild(el('div', 'note', 'System prompt and context blocks are withheld from mods by your organization\'s security policy (cc-plugin-sec-default).'));
+    if (!p.system && !p.tools) f.appendChild(el('div', 'note', 'No system prompt or tools were recorded for this request (made before capture was added; subagent requests are not in the main transcript).'));
+    else if (!p.system) f.appendChild(el('div', 'note', 'No system prompt on record for this request: Claude Code records it in the transcript for main-thread requests only.'));
+    if (p.source === 'transcript') f.appendChild(el('div', 'note', 'System prompt, tool definitions and parameters as Claude Code recorded them in the session transcript.'));
+    if (p.params) {
+      var pd = el('details', 'part');
+      var ps = el('summary', '', 'Request parameters');
+      ps.appendChild(el('span', 'psize', ' · ' + Object.keys(p.params).join(', ')));
+      pd.appendChild(ps);
+      var pb = el('div', 'pbody');
+      pb.appendChild(blockNode({ type: 'params', text: JSON.stringify(p.params, null, 2) }));
+      pd.appendChild(pb);
+      f.appendChild(pd);
+    }
     [['system', 'System prompt'], ['context', 'Context blocks (first user message)'], ['tools', 'Tools offered' + (p.toolCount ? ' (' + p.toolCount + ')' : '')]].forEach(function (k) {
       if (!p[k[0]]) return;
       var det = el('details', 'part');
@@ -343,16 +485,22 @@ details.part .pbody { border-top: 1px solid var(--border); }
   function renderPart(kind, data) {
     var f = document.createDocumentFragment();
     if (kind === 'system') {
-      f.appendChild(el('div', 'note', 'Model ' + data.model + '. Sections in order; "shared" sit before the cache boundary, "session" after.'));
+      f.appendChild(el('div', 'note', 'Model ' + data.model + '. Blocks in the order sent, each with its prompt-cache mark.'));
       data.sections.forEach(function (s) {
-        f.appendChild(blockNode({ type: s.scope + ' section', name: s.id, text: s.text }));
+        f.appendChild(blockNode({ type: s.scope, name: s.id, text: s.text }));
       });
     } else if (kind === 'context') {
       data.forEach(function (b) { f.appendChild(blockNode({ type: 'context', name: b.name, text: b.text })); });
     } else if (kind === 'tools') {
       data.forEach(function (t) {
         var n = blockNode({ type: t.deferred ? 'deferred tool (schema loads via ToolSearch)' : 'tool', name: t.name, text: t.description });
-        n.querySelector('.btype').appendChild(el('span', '', ' · ' + t.provider));
+        if (t.provider) n.querySelector('.btype').appendChild(el('span', '', ' · ' + t.provider));
+        if (t.schema && Object.keys(t.schema).length) {
+          var sd = el('details');
+          sd.appendChild(el('summary', '', 'input schema & settings'));
+          sd.appendChild(el('pre', '', JSON.stringify(t.schema, null, 2)));
+          n.appendChild(sd);
+        }
         f.appendChild(n);
       });
     }

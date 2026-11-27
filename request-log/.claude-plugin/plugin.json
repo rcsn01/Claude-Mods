@@ -1,6 +1,6 @@
 {
   "name": "request-log",
-  "version": "0.1.0",
-  "description": "Live pane listing every model request: input, output, cache read/write tokens, cache hit rate and duration",
+  "version": "0.2.2",
+  "description": "/requests opens a live browser dashboard of every model request: tokens, cache hits, system prompt, tools, transcript and response",
   "types": "./types/index.d.ts"
 }

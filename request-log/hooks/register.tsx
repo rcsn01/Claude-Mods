@@ -104,16 +104,12 @@ const readSent = async ($: EngineInterface, agentId: string | undefined, key: st
   return { total: got.length, before, conv }
 }
 
-// ---- the request's other parts, captured as the engine assembles them ----
-// There is no hook on the HTTP body itself, so the mod watches the events that
-// build it: prompt.compose (system prompt sections), prompt.context (the
-// context blocks of the first user message) and tool.describe (each tool's
-// description as the model reads it). Each distinct version is written once,
-// to parts/<hash>.js, and a request names the hashes it went out with.
+// ---- the request's other parts ----
+// The system prompt, tool definitions and params come from the transcript
+// (transcriptParts, below); tool.describe is the fallback for tools where the
+// transcript has no record (a subagent's requests). Each distinct version is
+// written once, to parts/<hash>.js, and a request names the hashes it went out with.
 
-type SystemSnapshot = { model: string; tools: readonly string[]; sections: { id: string; scope: string; text: string }[] }
-let latestSystem: SystemSnapshot | undefined
-let latestContext: { name: string; text: string }[] | undefined
 const toolDescriptions = new Map<string, { description: string; deferred: boolean; provider: string }>()
 const writtenParts = new Set<string>()
 
@@ -138,14 +134,113 @@ const writePart = async ($: EngineInterface, kind: string, data: unknown): Promi
   return id
 }
 
-type Parts = { system?: string; context?: string; tools?: string; toolCount?: number }
+type Parts = { system?: string; context?: string; tools?: string; toolCount?: number; params?: unknown; source?: string }
+
+// ---- the request as Claude Code itself recorded it ----
+// The session transcript (~/.claude/projects/<project>/<session>.jsonl) carries
+// an `api-request` line per main-thread request (its params, shapeHash and
+// cache marks) and an `api-request-shape` line per distinct system prompt +
+// tool list. Those are read here; the file can pass what $.fs.read takes, so
+// only the needed lines are pulled out with tail and grep.
+
+let transcriptPath: string | undefined
+type Shape = { system: { type: string; text?: string }[]; tools: Record<string, unknown>[] }
+const shapes = new Map<string, Shape>()
+
+const findTranscript = async ($: EngineInterface): Promise<string | undefined> => {
+  if (transcriptPath && (await $.fs.exists(transcriptPath))) return transcriptPath
+  const home = (await $.process.run(['/usr/bin/printenv', 'HOME'])).stdout.trim()
+  const id = await $.session.id()
+  const root = `${home}/.claude/projects`
+  for (const entry of await $.fs.list(root)) {
+    if (entry.kind !== 'dir') continue
+    const p = `${root}/${entry.name}/${id}.jsonl`
+    if (await $.fs.exists(p)) return (transcriptPath = p)
+  }
+  return undefined
+}
+
+type ApiRequestLine = {
+  type: string
+  timestamp: string
+  querySource?: string
+  shapeHash: string
+  params?: Record<string, unknown>
+  cacheControl?: { path: (string | number)[]; value: Record<string, unknown> }[]
+}
+
+const latestApiRequest = async ($: EngineInterface, file: string, since: number): Promise<ApiRequestLine | undefined> => {
+  const r = await $.process.run(['/usr/bin/tail', '-c', '400000', file])
+  const lines = r.stdout.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]
+    if (!l || !l.includes('"type":"api-request"')) continue
+    try {
+      const j = JSON.parse(l) as ApiRequestLine
+      if (j.type !== 'api-request') continue
+      return Date.parse(j.timestamp) >= since - 5000 ? j : undefined
+    } catch {
+      // a line cut by tail's window
+    }
+  }
+  return undefined
+}
+
+const shapeFor = async ($: EngineInterface, file: string, hash: string): Promise<Shape | undefined> => {
+  const known = shapes.get(hash)
+  if (known) return known
+  const r = await $.process.run(['/usr/bin/grep', '-F', `"shapeHash":"${hash}"`, file])
+  for (const l of r.stdout.split('\n')) {
+    if (!l.includes('"type":"api-request-shape"')) continue
+    try {
+      const j = JSON.parse(l) as { shape: Shape }
+      shapes.set(hash, j.shape)
+      return j.shape
+    } catch {
+      // keep looking
+    }
+  }
+  return undefined
+}
+
+const transcriptParts = async ($: EngineInterface, model: string, since: number): Promise<Parts | undefined> => {
+  const file = await findTranscript($)
+  if (!file) return undefined
+  const req = await latestApiRequest($, file, since)
+  if (!req) return undefined
+  const shape = await shapeFor($, file, req.shapeHash)
+  const parts: Parts = { source: 'transcript', params: req.params }
+  if (shape) {
+    const marks = new Map<string, string>()
+    for (const c of req.cacheControl ?? []) {
+      if (c.path[0] === 'system') marks.set(String(c.path[1]), Object.values(c.value).join(' '))
+    }
+    parts.system = await writePart($, 'system', {
+      model,
+      tools: shape.tools.map(t => String(t.name)),
+      sections: shape.system.map((b, i) => ({
+        id: `block ${i}`,
+        scope: marks.has(String(i)) ? `cache ${marks.get(String(i))}` : 'uncached',
+        text: b.text ?? JSON.stringify(b),
+      })),
+    })
+    parts.tools = await writePart(
+      $,
+      'tools',
+      shape.tools.map(t => {
+        const { name, description, ...rest } = t
+        return { name: String(name), description: String(description ?? ''), deferred: false, provider: '', schema: rest }
+      }),
+    )
+    parts.toolCount = shape.tools.length
+  }
+  return parts
+}
 
 const captureParts = async ($: EngineInterface): Promise<Parts> => {
   const parts: Parts = {}
   try {
-    if (latestSystem) parts.system = await writePart($, 'system', latestSystem)
-    if (latestContext) parts.context = await writePart($, 'context', latestContext)
-    const names = latestSystem?.tools ?? [...toolDescriptions.keys()]
+    const names = [...toolDescriptions.keys()]
     const tools = names.map(name => {
       const d = toolDescriptions.get(name)
       return d ? { name, ...d } : { name, description: '(description not captured yet)', deferred: false, provider: '?' }
@@ -216,22 +311,9 @@ export const register: Register = on => {
   })
 
   // Watch the request being assembled. Each hook passes everything through untouched.
-  on('prompt.compose', async ($, e, next) => {
-    const r = await next(e)
-    latestSystem = {
-      model: e.model,
-      tools: [...e.tools],
-      sections: r.sections.map(s => ({ id: s.id, scope: s.scope, text: s.text })),
-    }
-    return r
-  })
-
-  on('prompt.context', async ($, e, next) => {
-    const r = await next(e)
-    latestContext = r.blocks.map(b => ({ name: b.name, text: b.text }))
-    return r
-  })
-
+  // prompt.compose / prompt.context are not hooked: where an organization's
+  // sec-default plugin is seated it withholds them from mods. The system prompt
+  // is read from the transcript instead (transcriptParts).
   on('tool.describe', async ($, e, next) => {
     const r = await next(e)
     const deferred = r.isDeferred === undefined ? e.isDeferred === true : r.isDeferred === true
@@ -271,7 +353,10 @@ export const register: Register = on => {
       await writeDetail($, row, {
         ...meta,
         sent: await sent,
-        parts: await parts,
+        parts: {
+          ...(await parts),
+          ...(agent === 'main' ? await transcriptParts($, row.model, at).catch(() => undefined) : undefined),
+        },
         response: {
           answer: cut(r.answer),
           toolUses: r.toolUses.map(t => ({ name: t.name, input: cut(json(t.input)) })),

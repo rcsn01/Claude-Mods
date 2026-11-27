@@ -38,11 +38,7 @@ test('a model request lands in the dashboard data file', async ($, on) => {
     }
   })
 
-  on('prompt.compose', () => ({
-    sections: [{ id: 'intro', scope: 'shared', text: 'You are Claude Code.' }],
-  }))
   on('tool.describe', (_, e) => ({ description: `desc of ${e.tool}` }))
-  await $.prompt.compose({ model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: [], tools: ['Bash'], outputStyle: null, traits: [] })
   await $.tool.describe({ tool: 'Bash', description: 'raw', provider: { plugin: 'engine', tier: 'core' } } as never)
 
   for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1 })) {
@@ -55,11 +51,8 @@ test('a model request lands in the dashboard data file', async ($, on) => {
   expect(written['/home/me/.claude/request-log/sess-1/conv/main-0.js']).toContain('"text":"ping"')
   expect(detail).toContain('"seq":1')
   const partFiles = Object.keys(written).filter(p => p.includes('/parts/'))
-  const sys = partFiles.find(p => p.includes('/parts/system-'))
   const tools = partFiles.find(p => p.includes('/parts/tools-'))
-  expect(written[sys ?? '']).toContain('You are Claude Code.')
   expect(written[tools ?? '']).toContain('desc of Bash')
-  expect(detail).toContain('"system":"system-')
   const data = written['/home/me/.claude/request-log/sess-1/data.js']
   expect(data).toContain('"cacheRead":9000')
   expect(data).toContain('"output":34')
