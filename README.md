@@ -26,6 +26,21 @@ claude plugin install request-log@claude-mods --scope user
 
 Edits to a mod's folder take effect after `/reload-plugins` in a running session.
 
+## request-proxy (exact API capture)
+
+Not a mod: a local proxy that sits between Claude Code and the API and records every request
+and response exactly as sent — system prompt, tool schemas, messages, parameters — with its own
+live dashboard. Auth headers are redacted before anything is written.
+
+```sh
+request-proxy/claude-logged            # starts the proxy if needed, then runs claude through it
+open http://127.0.0.1:8787/            # dashboard
+```
+
+Or by hand: `node request-proxy/proxy.mjs`, then `ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude`.
+Records go to `~/.claude/request-log/proxy/<run>/` (gzipped JSON, plain text inside; system prompts
+and tool lists stored once under `parts/`). Env: `PORT`, `UPSTREAM`, `LOG_DIR`.
+
 ## Develop
 
 ```sh
