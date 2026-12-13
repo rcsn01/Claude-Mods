@@ -38,6 +38,11 @@
       "name": "image-preview",
       "source": "./image-preview",
       "description": "Previews each image pasted into the prompt above the prompt box, so you can check it before sending"
+    },
+    {
+      "name": "workflow-dashboard",
+      "source": "./workflow-dashboard",
+      "description": "/workflows-dashboard opens a live browser dashboard of every workflow run: its steps, its agents by step, what each was asked and answered"
     }
   ]
 }

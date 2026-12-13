@@ -10,6 +10,7 @@ Personal Claude Code mods, published as a local plugin marketplace.
 | [image-preview](image-preview) | A thumbnail of each image pasted into the prompt, above the prompt box, before you send it |
 | [model-effort](model-effort) | Current model and effort level, on the mods row |
 | [profile-switch](profile-switch) | `/profile` switches the signed-in Claude account and shows each account's remaining usage (company or personal) |
+| [workflow-dashboard](workflow-dashboard) | `/workflows-dashboard` opens a live browser dashboard of every workflow: each saved or run workflow's steps and script, and each run's steps, agents by step, and what every agent was asked and answered. Optional tabs for a folder of run results (`runs/<name>/<stamp>/`) |
 | [request-log](request-log) | `/requests` opens a live browser dashboard of every model request: tokens, cache hits, the transcript sent, tools offered and the response. Writes plain-text transcripts to `~/.claude/request-log/` |
 
 ## Install
@@ -22,6 +23,7 @@ claude plugin install session-name@claude-mods --scope user
 claude plugin install model-effort@claude-mods --scope user
 claude plugin install profile-switch@claude-mods --scope user
 claude plugin install request-log@claude-mods --scope user
+claude plugin install workflow-dashboard@claude-mods --scope user
 ```
 
 Edits to a mod's folder take effect after `/reload-plugins` in a running session.

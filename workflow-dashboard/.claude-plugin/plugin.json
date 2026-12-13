@@ -1,0 +1,29 @@
+{
+  "name": "workflow-dashboard",
+  "version": "0.2.0",
+  "description": "/workflows-dashboard opens a live browser dashboard of every workflow run: its steps, its agents by step, what each was asked and answered",
+  "author": {
+    "name": "Ivan Yu"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "workflowDirs": {
+      "type": "string",
+      "title": "More workflow folders",
+      "description": "Folders of saved workflow scripts to list, comma-separated, besides ~/.claude/workflows and the session folder's .claude/workflows.",
+      "default": ""
+    },
+    "hygieneDir": {
+      "type": "string",
+      "title": "Run results folder (optional)",
+      "description": "A folder holding runs/<name>/<stamp>/ result folders and logs/changes.jsonl, such as the Jira hygiene agents'. Empty leaves those tabs out.",
+      "default": "/Users/ivanyu/Projects/Atlassian/workflows"
+    },
+    "jiraSite": {
+      "type": "string",
+      "title": "Jira site",
+      "description": "Where ticket keys link to.",
+      "default": "https://constantinople.atlassian.net"
+    }
+  }
+}
