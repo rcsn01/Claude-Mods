@@ -1,0 +1,9 @@
+{
+  "name": "pretty-tables",
+  "version": "0.1.0",
+  "description": "Draws markdown tables in Claude's replies as box-drawn grids that fit the terminal, or as cards when too wide",
+  "author": {
+    "name": "Ivan Yu"
+  },
+  "types": "./types/index.d.ts"
+}

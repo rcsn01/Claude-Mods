@@ -43,6 +43,11 @@
       "name": "workflow-dashboard",
       "source": "./workflow-dashboard",
       "description": "/workflows-dashboard opens a live browser dashboard of every workflow run: its steps, its agents by step, what each was asked and answered"
+    },
+    {
+      "name": "pretty-tables",
+      "source": "./pretty-tables",
+      "description": "Draws markdown tables in Claude's replies as box-drawn grids that fit the terminal, or as cards when too wide; /tables toggles it"
     }
   ]
 }
