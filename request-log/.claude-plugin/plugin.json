@@ -1,6 +1,6 @@
 {
   "name": "request-log",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "/requests opens a live browser dashboard of every model request: tokens, cache hits, system prompt, tools, transcript and response",
   "types": "./types/index.d.ts"
 }

@@ -6,6 +6,11 @@ import type { RequestRow } from '../types'
 const KEEP = 500
 /** characters kept per content block in a request's detail file */
 const BLOCK_CHARS = 20_000
+/** messages per conversation chunk file, conv/<conv>/<chunk>.js */
+const CHUNK = 40
+/** other sessions' folders untouched this long are removed at session start */
+const RETAIN_MS = 14 * 24 * 60 * 60 * 1000
+const SESSION_DIR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const requests = atom({ plugin: 'request-log', key: 'requests' } as const, [], {
   shape: 'requests-2',
@@ -75,13 +80,17 @@ const simplify = (raw: unknown): Block => {
 }
 
 /**
- * What a request sent: the first `total` messages of conversation file
- * conv/<conv>.js, the ones from `before` on being new in this request.
+ * What a request sent: the first `total` messages of conversation `conv`,
+ * the ones from `before` on being new in this request. The messages are in
+ * `chunks` files conv/<conv>/<k>.js of CHUNK messages each (a detail without
+ * `chunks` predates them: one file, conv/<conv>.js).
  */
-type Sent = { total: number; before: number; conv?: string; note?: string }
+type Sent = { total: number; before: number; conv?: string; chunks?: number; note?: string }
 
 /** bumped per loop each time its conversation shrinks (a compaction) */
 const generation = new Map<string, number>()
+/** per conversation, the hash of each chunk file as last written */
+const chunkHashes = new Map<string, string[]>()
 
 const readSent = async ($: EngineInterface, agentId: string | undefined, key: string): Promise<Sent> => {
   const got = agentId === undefined
@@ -100,8 +109,62 @@ const readSent = async ($: EngineInterface, agentId: string | undefined, key: st
   const conv = `${key.replace(/[^A-Za-z0-9_-]/g, '_')}-${gen}`
   const messages = got.map(m => ({ role: m.role, blocks: m.content.map(simplify) }))
   const dir = await findWebDir($)
-  await $.fs.write(`${dir}/conv/${conv}.js`, `window.__conversation(${JSON.stringify({ conv, messages })});\n`)
-  return { total: got.length, before, conv }
+  // Only chunks whose content changed are written: as a conversation grows,
+  // that is its last chunk, not the whole of it again each request.
+  const chunks = Math.ceil(messages.length / CHUNK)
+  const known = chunkHashes.get(conv) ?? []
+  chunkHashes.set(conv, known)
+  for (let k = 0; k < chunks; k++) {
+    const start = k * CHUNK
+    const text = JSON.stringify({ conv, start, messages: messages.slice(start, start + CHUNK) })
+    const h = hash(text)
+    if (known[k] === h) continue
+    await $.fs.write(`${dir}/conv/${conv}/${k}.js`, `window.__conversation(${text});\n`)
+    known[k] = h
+  }
+  return { total: got.length, before, conv, chunks }
+}
+
+// ---- retention ----
+
+/** removes a folder and everything in it; a link is removed, not followed */
+const removeTree = async ($: EngineInterface, path: string): Promise<void> => {
+  for (const entry of await $.fs.list(path)) {
+    const p = `${path}/${entry.name}`
+    if (entry.kind === 'dir') await removeTree($, p)
+    else await $.fs.remove(p)
+  }
+  await $.fs.remove(path)
+}
+
+/**
+ * Removes this session's request files that fell off the list, and other
+ * sessions' folders whose files are all older than RETAIN_MS.
+ */
+const prune = async ($: EngineInterface): Promise<void> => {
+  const dir = await findWebDir($)
+  const seq = await read($, seqAtom)
+  for (const f of await $.fs.list(`${dir}/req`).catch(() => [])) {
+    const m = /^(\d+)\.js$/.exec(f.name)
+    if (f.kind === 'file' && m && Number(m[1]) <= seq - KEEP) {
+      await $.fs.remove(`${dir}/req/${f.name}`).catch(() => undefined)
+    }
+  }
+
+  const root = dir.slice(0, dir.lastIndexOf('/'))
+  const id = await $.session.id()
+  const cutoff = (await $.clock.now()) - RETAIN_MS
+  for (const entry of await $.fs.list(root).catch(() => [])) {
+    if (entry.kind !== 'dir' || entry.name === id || !SESSION_DIR.test(entry.name)) continue
+    const p = `${root}/${entry.name}`
+    try {
+      // data.js is rewritten after every request, so the newest file says when the session was last used
+      const last = Math.max(0, ...(await $.fs.list(p)).map(f => f.mtimeMs))
+      if (last < cutoff) await removeTree($, p)
+    } catch {
+      // best effort: what could not be removed is tried again next session
+    }
+  }
 }
 
 // ---- the request's other parts ----
@@ -281,6 +344,17 @@ const writeDetail = async ($: EngineInterface, row: RequestRow, detail: unknown)
   }
 }
 
+/** removes the detail file of the request that just fell off the list */
+const dropDetail = async ($: EngineInterface, seq: number): Promise<void> => {
+  if (seq < 1) return
+  try {
+    const dir = await findWebDir($)
+    await $.fs.remove(`${dir}/req/${seq}.js`)
+  } catch {
+    // already gone, or never written
+  }
+}
+
 const writePage = async ($: EngineInterface): Promise<string> => {
   const dir = await findWebDir($)
   const html = await $.fs.read(`${$.plugin.root}/web/index.html`)
@@ -294,6 +368,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'requests', description: 'Open the live request dashboard in your browser' })
     await $.command.register({ name: 'requests-clear', description: 'Clear the request dashboard' })
     void writePage($).catch(() => undefined)
+    void prune($).catch(() => undefined)
     return next(e)
   })
 
@@ -350,6 +425,7 @@ export const register: Register = on => {
         stop: r.stopReason ?? 'none',
       }
       await update($, requests, list => [...list, row].slice(-KEEP))
+      void dropDetail($, row.seq - KEEP)
       await writeDetail($, row, {
         ...meta,
         sent: await sent,
@@ -377,6 +453,7 @@ export const register: Register = on => {
           stop: 'error',
         }
         await update($, requests, list => [...list, row].slice(-KEEP))
+        void dropDetail($, row.seq - KEEP)
         await writeDetail($, row, { ...meta, sent: await sent, parts: await parts, response: null })
         await writeData($)
       }

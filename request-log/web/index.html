@@ -446,14 +446,24 @@ details.part .pbody { border-top: 1px solid var(--border); }
 
     if (sent.conv) {
       if (convs[sent.conv]) fillConversation(d);
-      var s = document.createElement('script');
-      s.src = 'conv/' + sent.conv + '.js?t=' + Date.now();
-      s.onload = function () { s.remove(); if (selected === d.seq) fillConversation(d); };
-      s.onerror = function () {
-        s.remove();
-        if (selected === d.seq && !convs[sent.conv]) $('conv-area').replaceChildren(el('div', 'note', 'The transcript file could not be loaded.'));
+      // one file per CHUNK messages; a detail without `chunks` predates them and names one file
+      var files = [];
+      if (sent.chunks === undefined) files.push('conv/' + sent.conv + '.js');
+      else for (var k = 0; k < sent.chunks; k++) files.push('conv/' + sent.conv + '/' + k + '.js');
+      if (!files.length) { convs[sent.conv] = convs[sent.conv] || []; fillConversation(d); }
+      var left = files.length, failed = 0;
+      var settle = function () {
+        if (--left > 0 || selected !== d.seq) return;
+        if (convs[sent.conv]) fillConversation(d);
+        if (failed) $('conv-area').prepend(el('div', 'note', failed + ' of the ' + files.length + ' transcript files could not be loaded.'));
       };
-      document.head.appendChild(s);
+      files.forEach(function (src) {
+        var s = document.createElement('script');
+        s.src = src + '?t=' + Date.now();
+        s.onload = function () { s.remove(); settle(); };
+        s.onerror = function () { s.remove(); failed++; settle(); };
+        document.head.appendChild(s);
+      });
     }
   }
 
@@ -508,7 +518,11 @@ details.part .pbody { border-top: 1px solid var(--border); }
   }
 
   var convs = {};
-  window.__conversation = function (c) { convs[c.conv] = c.messages; };
+  window.__conversation = function (c) {
+    if (c.start === undefined) { convs[c.conv] = c.messages; return; }
+    var all = convs[c.conv] || (convs[c.conv] = []);
+    c.messages.forEach(function (m, i) { all[c.start + i] = m; });
+  };
 
   function fillConversation(d) {
     var area = $('conv-area');
@@ -517,16 +531,19 @@ details.part .pbody { border-top: 1px solid var(--border); }
     var msgs = all.slice(0, d.sent.total);
     var f = document.createDocumentFragment();
     if (all.length < d.sent.total) f.appendChild(el('div', 'note', 'Only ' + all.length + ' of the ' + d.sent.total + ' messages are still on record.'));
-    msgs.forEach(function (m, i) {
+    // a plain loop: a chunk that failed to load leaves holes, which forEach would skip
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
       if (i === d.sent.before) {
         var mark = el('div', 'newmark', 'New in this request (' + (msgs.length - d.sent.before) + ' messages)');
         mark.id = 'new-mark';
         f.appendChild(mark);
       }
+      if (!m) { f.appendChild(el('div', 'note', 'Message ' + (i + 1) + ' is not on record.')); continue; }
       var node = msgNode(m.role, m.blocks);
       if (i < d.sent.before) node.className += ' old';
       f.appendChild(node);
-    });
+    }
     var shouldJump = !area.dataset.filled;
     area.replaceChildren(f);
     area.dataset.filled = '1';
